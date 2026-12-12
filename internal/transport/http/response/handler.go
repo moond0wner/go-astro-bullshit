@@ -1,0 +1,98 @@
+package http_response
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	core_logger "github.com/moond0wner/go-astro-bullshit/internal/logger"
+)
+
+type HTTPResponseHandler struct {
+	log *slog.Logger
+	rw  http.ResponseWriter
+}
+
+func NewHTTPResponseHandler(
+	log *slog.Logger,
+	rw http.ResponseWriter,
+) *HTTPResponseHandler {
+	return &HTTPResponseHandler{
+		log: log,
+		rw:  rw,
+	}
+}
+
+func (h *HTTPResponseHandler) JSONResponse(
+	responseBody any,
+	statusCode int,
+) {
+	h.rw.WriteHeader(statusCode)
+
+	if err := json.NewEncoder(h.rw).Encode(responseBody); err != nil {
+		h.log.Error("write HTTP response", core_logger.Err(err))
+	}
+}
+
+func (h *HTTPResponseHandler) ErrorResponse(err error, msg string) {
+	var (
+		statusCode int
+		logFunc    func(string, ...any)
+	)
+
+	switch {
+	case errors.Is(err, ErrInvalidArgument):
+		statusCode = http.StatusBadRequest
+		logFunc = h.log.Warn
+
+	case errors.Is(err, ErrNotFound):
+		statusCode = http.StatusNotFound
+		logFunc = h.log.Debug
+
+	case errors.Is(err, ErrConflict):
+		statusCode = http.StatusConflict
+		logFunc = h.log.Warn
+
+	default:
+		statusCode = http.StatusInternalServerError
+		logFunc = h.log.Error
+	}
+
+	logFunc(msg, core_logger.Err(err))
+
+	h.errorResponse(
+		statusCode,
+		err,
+		msg,
+	)
+}
+
+func (h *HTTPResponseHandler) PanicResponse(p any, msg string) {
+	statusCode := http.StatusInternalServerError
+	err := fmt.Errorf("unexpected panic: %v", p)
+
+	h.log.Error(msg, core_logger.Err(err))
+
+	h.errorResponse(
+		statusCode,
+		err,
+		msg,
+	)
+}
+func (h *HTTPResponseHandler) errorResponse(
+	statusCode int,
+	err error,
+	msg string,
+) {
+	response := ErrorResponse{
+		Error:   err.Error(),
+		Message: msg,
+	}
+
+	h.JSONResponse(
+		response,
+		statusCode,
+	)
+}

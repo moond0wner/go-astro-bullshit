@@ -1,0 +1,11 @@
+{$CADDY_HOST:localhost} {
+    encode gzip zstd
+
+    @backend {
+        path /astro
+    }
+    reverse_proxy @backend app:5050
+
+    root * /web/public
+    file_server
+}
